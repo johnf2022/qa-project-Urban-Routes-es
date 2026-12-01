@@ -23,7 +23,7 @@ def retrieve_phone_code(driver) -> str:
                     and 'api/v1/number?number' in log.get("message")]
             for log in reversed(logs):
                 message_data = json.loads(log)["message"]
-                body = driver.execute_cdp_command('Network.getResponseBody',
+                body = driver.execute_cdp_cmd('Network.getResponseBody',
                                                   {'requestId': message_data["params"]["requestId"]})
                 code = ''.join([x for x in body['body'] if x.isdigit()])
         except WebDriverException:
@@ -54,6 +54,12 @@ class UrbanRoutesPage:
     add_card_submit_button = (By.CSS_SELECTOR, '.pp-buttons button[type="submit"]')
     close_payment_modal_button = (By.CSS_SELECTOR, '.payment-picker .close-button')
     payment_method_label = (By.CSS_SELECTOR, '.pp-value-text')
+    phone_button = (By.CSS_SELECTOR, '.np-button')
+    phone_input = (By.ID, 'phone')
+    phone_next_button = (By.CSS_SELECTOR, '.full')
+    sms_code_input = (By.ID, 'code')
+    sms_confirm_button = (By.XPATH, "//button[text()='Confirmar']")
+    phone_value_label = (By.CSS_SELECTOR, '.np-text')
 
     def __init__(self, driver):
         self.driver = driver
@@ -132,6 +138,40 @@ class UrbanRoutesPage:
         element = self.wait.until(EC.visibility_of_element_located(self.payment_method_label))
         return element.text
 
+    def open_phone_modal(self):
+        self.scroll_into_view(self.phone_button)
+        button = self.wait.until(EC.element_to_be_clickable(self.phone_button))
+        button.click()
+
+    def set_phone_number(self, phone_number):
+        field = self.wait.until(EC.visibility_of_element_located(self.phone_input))
+        field.clear()
+        field.send_keys(phone_number)
+
+    def click_phone_next_button(self):
+        button = self.wait.until(EC.element_to_be_clickable(self.phone_next_button))
+        button.click()
+
+    def set_sms_code(self, code):
+        field = self.wait.until(EC.visibility_of_element_located(self.sms_code_input))
+        field.clear()
+        field.send_keys(code)
+
+    def click_sms_confirm_button(self):
+        button = self.wait.until(EC.element_to_be_clickable(self.sms_confirm_button))
+        button.click()
+
+    def fill_phone_number(self, phone_number):
+        self.open_phone_modal()
+        self.set_phone_number(phone_number)
+        self.click_phone_next_button()
+        code = retrieve_phone_code(self.driver)
+        self.set_sms_code(code)
+        self.click_sms_confirm_button()
+
+    def get_phone_number_text(self):
+        element = self.wait.until(EC.visibility_of_element_located(self.phone_value_label))
+        return element.text
 
 class TestUrbanRoutes:
     driver = None
@@ -170,6 +210,14 @@ class TestUrbanRoutes:
         routes_page.close_payment_modal()
         assert routes_page.get_payment_method_text() == 'Tarjeta'
 
+    def test_fill_phone_number(self):
+        self.driver.get(data.urban_routes_url)
+        routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_taxi_button()
+        routes_page.select_comfort_tariff()
+        routes_page.fill_phone_number(data.phone_number)
+        assert routes_page.get_phone_number_text() == data.phone_number
     @classmethod
     def teardown_class(cls):
         cls.driver.quit()
