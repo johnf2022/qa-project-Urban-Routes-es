@@ -9,7 +9,6 @@ from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.wait import WebDriverWait
 import data
 
-
 # no modificar
 def retrieve_phone_code(driver) -> str:
     """Este código devuelve un número de confirmación de teléfono y lo devuelve como un string.
@@ -34,7 +33,6 @@ def retrieve_phone_code(driver) -> str:
                             "Utiliza 'retrieve_phone_code' solo después de haber solicitado el código en tu aplicación.")
         return code
 
-
 class UrbanRoutesPage:
     from_field = (By.ID, 'from')
     to_field = (By.ID, 'to')
@@ -49,7 +47,7 @@ class UrbanRoutesPage:
     payment_method_button = (By.CSS_SELECTOR, '.pp-button.filled')
     add_card_option = (By.XPATH, '//div[@class="pp-title"][text()="Agregar tarjeta"]')
     card_number_field = (By.ID, 'number')
-    card_code_field = (By.ID, 'code')
+    card_code_field = (By.CSS_SELECTOR, '.card-code-input input.card-input')
     card_wrapper = (By.CSS_SELECTOR, '.card-wrapper')
     add_card_submit_button = (By.CSS_SELECTOR, '.pp-buttons button[type="submit"]')
     close_payment_modal_button = (By.CSS_SELECTOR, '.payment-picker .close-button')
@@ -60,7 +58,28 @@ class UrbanRoutesPage:
     sms_code_input = (By.ID, 'code')
     sms_confirm_button = (By.XPATH, "//button[text()='Confirmar']")
     phone_value_label = (By.CSS_SELECTOR, '.np-text')
-
+    comment_field = (By.ID, 'comment')
+    blanket_and_tissues_switch = (
+        By.CSS_SELECTOR,
+        ".reqs-body .r-sw-container:first-child .switch .slider"
+    )
+    blanket_and_tissues_checkbox = (
+        By.CSS_SELECTOR,
+        ".reqs-body .r-sw-container:first-child .switch input[type='checkbox']"
+    )
+    ice_cream_plus_button = (
+        By.CSS_SELECTOR,
+        ".reqs-body .counter-plus"
+    )
+    ice_cream_counter_value = (
+        By.CSS_SELECTOR,
+        ".reqs-body .counter-value"
+    )
+    smart_button = (By.CSS_SELECTOR, ".smart-button-wrapper button.smart-button")
+    car_search_modal_title = (
+        By.XPATH,
+        "//*[contains(text(), 'Buscar automóvil')]"
+    )
     def __init__(self, driver):
         self.driver = driver
         self.wait = WebDriverWait(driver, 10)
@@ -173,6 +192,47 @@ class UrbanRoutesPage:
         element = self.wait.until(EC.visibility_of_element_located(self.phone_value_label))
         return element.text
 
+    def set_comment(self, message):
+        field = self.wait.until(EC.visibility_of_element_located(self.comment_field))
+        field.clear()
+        field.send_keys(message)
+
+    def get_comment(self):
+        field = self.wait.until(EC.visibility_of_element_located(self.comment_field))
+        return field.get_property('value')
+
+    def click_blanket_and_tissues_switch(self):
+        reqs = self.driver.find_elements(By.CSS_SELECTOR, ".reqs")
+        if reqs and "open" not in (reqs[0].get_attribute("class") or ""):
+            reqs[0].find_element(By.CSS_SELECTOR, ".reqs-header").click()
+
+        switch = self.scroll_into_view(self.blanket_and_tissues_switch)
+        self.driver.execute_script("arguments[0].click();", switch)
+
+    def is_blanket_and_tissues_selected(self):
+        checkbox = self.wait.until(EC.presence_of_element_located(self.blanket_and_tissues_checkbox))
+        return checkbox.is_selected()
+
+    def add_ice_creams(self, count=2):
+        reqs = self.driver.find_elements(By.CSS_SELECTOR, ".reqs")
+        if reqs and "open" not in (reqs[0].get_attribute("class") or ""):
+            reqs[0].find_element(By.CSS_SELECTOR, ".reqs-header").click()
+
+        plus_btn = self.scroll_into_view(self.ice_cream_plus_button)
+        for _ in range(count):
+            self.driver.execute_script("arguments[0].click();", plus_btn)
+    def get_ice_cream_count(self):
+        value_el = self.wait.until(EC.presence_of_element_located(self.ice_cream_counter_value))
+        return int(value_el.text.strip())
+
+    def click_smart_button(self):
+        btn = self.scroll_into_view(self.smart_button)
+        self.wait.until(EC.element_to_be_clickable(self.smart_button))
+        self.driver.execute_script("arguments[0].click();", btn)
+
+    def is_car_search_modal_displayed(self):
+        modal = self.wait.until(EC.visibility_of_element_located(self.car_search_modal_title))
+        return modal.is_displayed()
 class TestUrbanRoutes:
     driver = None
 
@@ -218,6 +278,43 @@ class TestUrbanRoutes:
         routes_page.select_comfort_tariff()
         routes_page.fill_phone_number(data.phone_number)
         assert routes_page.get_phone_number_text() == data.phone_number
+
+    def test_write_comment_for_driver(self):
+        self.driver.get(data.urban_routes_url)
+        routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_taxi_button()
+        routes_page.select_comfort_tariff()
+        message = 'Favor llamar al llegar al portón principal'
+        routes_page.set_comment(message)
+        assert routes_page.get_comment() == message
+
+    def test_select_blanket_and_tissues(self):
+            self.driver.get(data.urban_routes_url)
+            routes_page = UrbanRoutesPage(self.driver)
+            routes_page.set_route(data.address_from, data.address_to)
+            routes_page.click_order_taxi_button()
+            routes_page.select_comfort_tariff()
+            routes_page.click_blanket_and_tissues_switch()
+            assert routes_page.is_blanket_and_tissues_selected() is True
+
+    def test_order_two_ice_creams(self):
+        self.driver.get(data.urban_routes_url)
+        routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_taxi_button()
+        routes_page.select_comfort_tariff()
+        routes_page.add_ice_creams(2)
+        assert routes_page.get_ice_cream_count() == 2
+
+    def test_search_taxi_modal(self):
+        self.driver.get(data.urban_routes_url)
+        routes_page = UrbanRoutesPage(self.driver)
+        routes_page.set_route(data.address_from, data.address_to)
+        routes_page.click_order_taxi_button()
+        routes_page.select_comfort_tariff()
+        routes_page.click_smart_button()
+        assert routes_page.is_car_search_modal_displayed() is True
     @classmethod
     def teardown_class(cls):
         cls.driver.quit()
